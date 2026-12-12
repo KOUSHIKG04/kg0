@@ -1,15 +1,27 @@
 #!/usr/bin/env node
-// Revu: local review IDE. Usage: node server.js [folder] [--port 4777]
+// kg0: local review IDE.
+// Usage: kg0 [folder | github-pr-url] [--port 4777]
+//   kg0               review the current folder
+//   kg0 <dir>         review a local folder or repo
+//   kg0 <pr-url>      review a GitHub pull request in its own worktree
 import http from 'node:http';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { Workspace } from './lib/workspace.js';
 import { aiEdit, listModels } from './lib/ai.js';
+import { parsePrUrl, preparePr } from './lib/pr.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, 'web', 'out'); // built by `npm run build`
-const MONACO_DIR = path.join(here, 'node_modules', 'monaco-editor', 'min', 'vs');
+const SITE_DIR = path.join(here, 'site'); // the kg0 landing page, served at /landing
+// npm may install monaco-editor next to kg0 rather than inside it (as npx does), so look in
+// every folder Node would search.
+const MONACO_DIR = createRequire(import.meta.url).resolve.paths('monaco-editor')
+  .map((dir) => path.join(dir, 'monaco-editor', 'min', 'vs'))
+  .find((dir) => existsSync(dir)) ?? path.join(here, 'node_modules', 'monaco-editor', 'min', 'vs');
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -32,11 +44,20 @@ function broadcast(msg) {
 }
 
 let ws = null;
-async function openWorkspace(dir) {
+// Opens a folder, or a GitHub pull request URL (fetched into its own worktree).
+async function openWorkspace(target) {
+  let dir = target;
+  let opts = {};
+  const pr = parsePrUrl(target);
+  if (pr) {
+    const prepared = await preparePr(pr, (msg) => console.log(`  ${msg}`));
+    dir = prepared.dir;
+    opts = { base: prepared.base, pr: prepared.pr };
+  }
   const abs = path.resolve(dir);
   const st = await fsp.stat(abs).catch(() => null);
   if (!st || !st.isDirectory()) throw Object.assign(new Error(`Not a folder: ${abs}`), { status: 400 });
-  const next = await Workspace.open(abs, (paths) => broadcast({ type: 'fs', paths }));
+  const next = await Workspace.open(abs, (paths) => broadcast({ type: 'fs', paths }), opts);
   ws?.close();
   ws = next;
   broadcast({ type: 'root' });
@@ -101,6 +122,7 @@ const server = http.createServer(async (req, res) => {
     if (!p.startsWith('/api/')) {
       if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
       if (p.startsWith('/vs/')) return serveStatic(res, MONACO_DIR, p.slice(4));
+      if (p === '/landing' || p === '/landing/') return serveStatic(res, SITE_DIR, 'index.html');
       return serveStatic(res, PUBLIC_DIR, p === '/' ? 'index.html' : p.slice(1));
     }
 
@@ -150,7 +172,7 @@ server.on('error', (err) => {
   process.exit(1);
 });
 server.on('listening', () => {
-  console.log(`\n  Revu is running for ${ws.root}`);
+  console.log(ws.pr ? `\n  kg0 is reviewing ${ws.pr.owner}/${ws.pr.repo}#${ws.pr.number}: ${ws.pr.title}` : `\n  kg0 is running for ${ws.root}`);
   console.log(`  Open http://127.0.0.1:${port}\n`);
 });
 server.listen(port, '127.0.0.1');
