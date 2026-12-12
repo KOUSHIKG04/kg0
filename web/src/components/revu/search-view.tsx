@@ -29,7 +29,7 @@ function Toggle({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "flex size-5 items-center justify-center rounded-xl text-muted-foreground hover:bg-hover",
+        "flex size-5 items-center justify-center rounded-md text-muted-foreground hover:bg-hover",
         on && "bg-selected text-foreground outline-1 -outline-offset-1 outline-brand"
       )}
     >

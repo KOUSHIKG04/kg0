@@ -9,21 +9,19 @@ import {
   CheckIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
-  FilePlusIcon,
+  FilePenLineIcon,
   FilesIcon,
   FolderOpenIcon,
-  FolderPlusIcon,
+  FolderTreeIcon,
   GitBranchIcon,
+  GitPullRequestIcon,
   HistoryIcon,
-  MoonIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
   Settings2Icon,
-  SettingsIcon,
   BoxIcon,
   KeyRoundIcon,
-  SunIcon,
   XIcon,
 } from "lucide-react"
 
@@ -34,7 +32,6 @@ import { Progress } from "@/components/ui/progress"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -47,7 +44,7 @@ import { FileIcon } from "@/components/revu/file-icon"
 import { FileTree, type Creating } from "@/components/revu/file-tree"
 import { SearchView } from "@/components/revu/search-view"
 import { StatusMark } from "@/components/revu/status-mark"
-import { PROVIDERS, splitPath, type Change, type Provider, type WorkspaceInfo } from "@/lib/revu"
+import { PR_URL, PROVIDERS, placeName, splitPath, workspaceKey, type Change, type Provider, type WorkspaceInfo } from "@/lib/revu"
 import { ProviderMark } from "@/components/revu/provider-mark"
 import { cn } from "@/lib/utils"
 
@@ -106,15 +103,14 @@ function ResizeHandle({ width, onWidthChange }: { width: number; onWidthChange: 
   )
 }
 
-const folderName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 const ancestors = (p: string) => p.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))
 
 const VIEWS: { id: View; label: string; title: string; icon: React.ComponentType<{ className?: string }>; keys?: string[] }[] = [
   { id: "explorer", label: "Explorer", title: "Explorer", icon: FilesIcon, keys: ["Ctrl", "Shift", "E"] },
   { id: "search", label: "Search", title: "Search", icon: SearchIcon, keys: ["Ctrl", "Shift", "F"] },
   { id: "scm", label: "Source Control", title: "Source Control", icon: GitBranchIcon, keys: ["Ctrl", "Shift", "G"] },
-  { id: "ai", label: "AI", title: "AI", icon: AiIcon },
   { id: "history", label: "History", title: "History", icon: HistoryIcon },
+  { id: "ai", label: "kg0 AI", title: "kg0 AI", icon: AiIcon },
 ]
 
 function PanelAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
@@ -126,7 +122,7 @@ function PanelAction({ label, onClick, children }: { label: string; onClick: () 
             type="button"
             aria-label={label}
             onClick={onClick}
-            className="flex size-[22px] items-center justify-center rounded-xl text-muted-foreground hover:bg-hover hover:text-foreground [&_svg]:size-4"
+            className="flex size-[22px] items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground [&_svg]:size-4"
           />
         }
       >
@@ -150,7 +146,6 @@ export function AppSidebar({
   isReviewed,
   recentFolders,
   recentFiles,
-  theme,
   provider,
   onSelectProvider,
   model,
@@ -162,7 +157,6 @@ export function AppSidebar({
   onCreate,
   onRefresh,
   onResetBaseline,
-  onToggleTheme,
   onOpenSettings,
   width,
   onWidthChange,
@@ -177,7 +171,6 @@ export function AppSidebar({
   isReviewed: (c: Change) => boolean
   recentFolders: string[]
   recentFiles: string[]
-  theme: "light" | "dark"
   provider: Provider
   onSelectProvider: (provider: Provider) => void
   model: string
@@ -189,7 +182,6 @@ export function AppSidebar({
   onCreate: (path: string, kind: "file" | "folder") => Promise<void>
   onRefresh: () => void
   onResetBaseline: () => void
-  onToggleTheme: () => void
   onOpenSettings: () => void
 }) {
   const { setOpen, state, isMobile } = useSidebar()
@@ -231,11 +223,32 @@ export function AppSidebar({
   const done = changes.filter(isReviewed).length
 
   const iconButton =
-    "relative flex size-7 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:outline-1 focus-visible:outline-brand [&_svg]:size-4"
+    "relative flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:outline-1 focus-visible:outline-brand [&_svg]:size-4"
+
+  // Once a key is added, the AI doodle speaks up once per browser session, 10 to 20 seconds later.
+  const hasKey = keyed[provider]
+  const [nudge, setNudge] = React.useState<string | null>(null)
+  const [aiTipOpen, setAiTipOpen] = React.useState({ bottom: false, right: false })
+  React.useEffect(() => {
+    if (!hasKey || sessionStorage.getItem("revu:nudged")) return
+    let hide: ReturnType<typeof setTimeout>
+    const show = setTimeout(() => {
+      sessionStorage.setItem("revu:nudged", "1")
+      setNudge("You can use me for review!!")
+      hide = setTimeout(() => setNudge(null), 4000)
+    }, 10000 + Math.random() * 10000)
+    return () => { clearTimeout(show); clearTimeout(hide) }
+  }, [hasKey])
 
   const viewTabs = (side: "bottom" | "right") =>
     VIEWS.map((v) => (
-            <Tooltip key={v.id}>
+            <Tooltip
+              key={v.id}
+              {...(v.id === "ai" ? {
+                open: aiTipOpen[side] || (nudge !== null && (side === "right") === (state === "collapsed")),
+                onOpenChange: (o: boolean) => setAiTipOpen((t) => ({ ...t, [side]: o })),
+              } : {})}
+            >
               <TooltipTrigger
                 render={
                   <button
@@ -246,7 +259,8 @@ export function AppSidebar({
                     onClick={() => { show(v.id); setOpen(true) }}
                     className={cn(
                       iconButton,
-                      view === v.id && "text-foreground"
+                      view === v.id && "text-foreground",
+                      v.id === "ai" && side === "bottom" && "ml-auto"
                     )}
                   />
                 }
@@ -259,43 +273,24 @@ export function AppSidebar({
                 )}
               </TooltipTrigger>
               <TooltipContent side={side}>
-                {v.label}
-                {v.keys && <KbdGroup>{v.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</KbdGroup>}
+                {v.id === "ai" && nudge ? <span className="whitespace-nowrap">{nudge}</span> : (
+                  <>
+                    {v.label}
+                    {v.keys && <KbdGroup>{v.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</KbdGroup>}
+                  </>
+                )}
               </TooltipContent>
             </Tooltip>
           ))
 
-  const settingsButtons = (side: "top" | "right") => (
-    <>
-        <Tooltip>
-          <TooltipTrigger
-            render={<KgButton variant="outline" size="sm" aria-label="Switch theme" onClick={onToggleTheme} className="size-8 p-0 [&_svg]:size-4" />}
-          >
-            {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-          </TooltipTrigger>
-          <TooltipContent side={side}>{theme === "dark" ? "Light theme" : "Dark theme"}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={<KgButton variant="outline" size="sm" aria-label="Settings" onClick={onOpenSettings} className="size-8 p-0 [&_svg]:size-4" />}
-          >
-            <SettingsIcon />
-          </TooltipTrigger>
-          <TooltipContent side={side}>Settings</TooltipContent>
-        </Tooltip>
-    </>
-  )
-
   return (
     <>
-      {/* With the sidebar closed, a slim rail keeps the views, theme and settings at hand. */}
+      {/* With the sidebar closed, a slim rail keeps the views at hand. */}
       {state === "collapsed" && !isMobile && (
         <nav aria-label="Views" className="flex w-12 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-2.5">
           <div role="tablist" aria-orientation="vertical" className="flex flex-col items-center gap-1">
             {viewTabs("right")}
           </div>
-          <div className="flex-1" />
-          <div className="flex flex-col items-center gap-2">{settingsButtons("right")}</div>
         </nav>
       )}
     <Sidebar collapsible="offcanvas" className="overflow-hidden">
@@ -303,7 +298,7 @@ export function AppSidebar({
 
       {/* ---------- view switcher: small icons along the top ---------- */}
       <SidebarHeader className="h-12 shrink-0 flex-row items-center gap-0.5 border-b px-2 py-0">
-        <div role="tablist" aria-label="Views" className="flex items-center gap-0.5">
+        <div role="tablist" aria-label="Views" className="flex flex-1 items-center gap-0.5">
           {viewTabs("bottom")}
         </div>
       </SidebarHeader>
@@ -320,11 +315,11 @@ export function AppSidebar({
                   title={ws?.root}
                 >
                   <ChevronRightIcon className={cn("size-4 shrink-0 transition-transform duration-150", rootOpen && "rotate-90")} />
-                  <span className="truncate">{ws ? folderName(ws.root) : "No folder"}</span>
+                  <span className="truncate">{ws ? placeName(workspaceKey(ws)) : "No folder"}</span>
                 </button>
                 <div className="flex items-center opacity-0 transition-opacity duration-150 group-focus-within/explorer:opacity-100 group-hover/explorer:opacity-100">
-                  <PanelAction label="New File…" onClick={() => startCreate("file")}><FilePlusIcon /></PanelAction>
-                  <PanelAction label="New Folder…" onClick={() => startCreate("folder")}><FolderPlusIcon /></PanelAction>
+                  <PanelAction label="New File…" onClick={() => startCreate("file")}><FilePenLineIcon /></PanelAction>
+                  <PanelAction label="New Folder…" onClick={() => startCreate("folder")}><FolderTreeIcon /></PanelAction>
                   <PanelAction label="Refresh Explorer" onClick={onRefresh}><RefreshCwIcon /></PanelAction>
                   <PanelAction label="Collapse Folders in Explorer" onClick={() => setExpanded([])}><ChevronsDownUpIcon /></PanelAction>
                 </div>
@@ -358,14 +353,39 @@ export function AppSidebar({
           {view === "scm" && (
             <div>
               <div className="space-y-1.5 px-5 pt-2 pb-3">
-                <div className="-mr-3 flex items-center gap-0.5">
-                  <p className="flex-1 text-xs text-muted-foreground">
-                  {ws?.isGit
-                    ? ws.hasHead ? "Compared to the last commit" : "Git repo with no commits yet"
-                    : ws
-                      ? `Compared to the snapshot from ${new Date(ws.snapshotAt ?? 0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                      : ""}
-                  </p>
+                {ws?.pr && (
+                  <a
+                    href={ws.pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open on GitHub"
+                    className="flex items-start gap-1.5 rounded-md border bg-card px-2.5 py-2 text-[13px] leading-snug text-sidebar-foreground transition-colors hover:bg-accent"
+                  >
+                    <GitPullRequestIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate" title={`#${ws.pr.number} ${ws.pr.title}`}>
+                        <span className="text-muted-foreground">#{ws.pr.number}</span> {ws.pr.title}
+                      </span>
+                      <span
+                        className="block truncate font-mono text-[11px] text-dim"
+                        title={`${ws.pr.author ? `${ws.pr.author} · ` : ""}${ws.pr.headRef} → ${ws.pr.baseRef} · ${ws.pr.state}`}
+                      >
+                        {ws.pr.author ? `${ws.pr.author} · ` : ""}{ws.pr.headRef} → {ws.pr.baseRef} · {ws.pr.state}
+                      </span>
+                    </span>
+                  </a>
+                )}
+                <div className="flex items-center gap-0.5 rounded-md border bg-card py-1 pr-1 pl-2.5">
+                  {(() => {
+                    const note = ws?.pr
+                      ? `Compared to ${ws.pr.baseRef ?? "the target branch"}, where the PR branched off`
+                      : ws?.isGit
+                      ? ws.hasHead ? "Compared to the last commit" : "Git repo with no commits yet"
+                      : ws
+                        ? `Compared to the snapshot from ${new Date(ws.snapshotAt ?? 0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                        : ""
+                    return <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={note}>{note}</p>
+                  })()}
                   {ws && !ws.isGit && (
                     <PanelAction label="Reset baseline" onClick={onResetBaseline}><RotateCcwIcon /></PanelAction>
                   )}
@@ -432,7 +452,7 @@ export function AppSidebar({
                           aria-label={p.label}
                           onClick={() => onSelectProvider(p.value)}
                           className={cn(
-                            "relative flex h-9 min-w-0 items-center justify-center rounded-xl border text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:outline-1 focus-visible:outline-brand",
+                            "relative flex h-9 min-w-0 items-center justify-center rounded-md border text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:outline-1 focus-visible:outline-brand",
                             provider === p.value && "border-foreground/40 bg-selected text-foreground"
                           )}
                         />
@@ -549,10 +569,12 @@ export function AppSidebar({
                       onClick={() => onOpenFolder(root)}
                       className="flex h-[22px] w-full items-center gap-1.5 px-5 text-left text-[13px] text-sidebar-foreground hover:bg-hover"
                     >
-                      <FolderOpenIcon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="shrink-0">{folderName(root)}</span>
+                      {PR_URL.test(root)
+                        ? <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
+                        : <FolderOpenIcon className="size-4 shrink-0 text-muted-foreground" />}
+                      <span className="shrink-0">{placeName(root)}</span>
                       <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-dim">{root}</span>
-                      {ws?.root === root && <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+                      {ws && workspaceKey(ws) === root && <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                     </button>
                   </li>
                 ))}
@@ -566,7 +588,6 @@ export function AppSidebar({
           )}
         </SidebarContent>
 
-      <SidebarFooter className="flex-row items-center gap-2 p-2">{settingsButtons("top")}</SidebarFooter>
     </Sidebar>
     </>
   )

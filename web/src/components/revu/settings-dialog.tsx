@@ -85,7 +85,7 @@ function ModelPicker({
             `${models.length} available`
           ) : null}
           {canLoad && !state.loading && (
-            <button type="button" onClick={load} className="rounded-xl p-0.5 hover:text-foreground" aria-label="Reload models">
+            <button type="button" onClick={load} className="rounded-md p-0.5 hover:text-foreground" aria-label="Reload models">
               <RefreshCwIcon className="size-3" />
             </button>
           )}
@@ -158,7 +158,7 @@ export function SettingsDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>AI settings</DialogTitle>
-          <DialogDescription>Bring your own key. Used only when you ask the AI to change code.</DialogDescription>
+          <DialogDescription className="whitespace-nowrap">Bring your own key. Used only when you ask kg0 AI.</DialogDescription>
         </DialogHeader>
 
         <form
@@ -230,8 +230,7 @@ export function SettingsDialog({
 
           <p className="flex gap-2 rounded-lg border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
             <ShieldCheckIcon className="mt-0.5 size-3.5 shrink-0" />
-            Your key stays in this browser. It goes only to the Revu server on your computer, which passes it to the
-            provider. It is never written to disk.
+            Your key stays in this browser and goes only through kg0 on your computer to the provider. Never saved to disk.
           </p>
         </form>
 

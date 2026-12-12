@@ -8,12 +8,17 @@ import {
   Columns2Icon,
   FoldVerticalIcon,
   FolderOpenIcon,
+  GlobeIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
   Loader2Icon,
   RefreshCwIcon,
   RotateCcwIcon,
   SquareSplitVerticalIcon,
   TriangleAlertIcon,
   Undo2Icon,
+  XIcon,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -29,7 +34,6 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import { Toaster, toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -41,6 +45,9 @@ import { SettingsDialog } from "@/components/revu/settings-dialog"
 import { defineRevuTheme, languageFor, loadMonaco, type MonacoApi } from "@/lib/monaco"
 import {
   PROVIDERS,
+  PR_URL,
+  placeName,
+  workspaceKey,
   api,
   loadReviewed,
   loadSettings,
@@ -55,7 +62,6 @@ import {
   type WorkspaceInfo,
 } from "@/lib/revu"
 
-const folderNameOf = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 
 type Current = { path: string; deleted: boolean }
 type Models = { original: Monaco.editor.ITextModel; modified: Monaco.editor.ITextModel; savedVersion: number }
@@ -66,7 +72,7 @@ type AiPending = {
   decorations: Monaco.editor.IEditorDecorationsCollection
   abort?: AbortController
 }
-type AiBox = { scope: string; top: number; left: number; busy: boolean; error: string }
+type AiBox = { scope: string; top: number; left: number; busy: boolean; error: string; mode: "edit" | "explain"; answer: string }
 
 function Hint({ label, keys, children }: { label: string; keys?: string[]; children: React.ReactElement }) {
   return (
@@ -141,9 +147,9 @@ export function RevuApp() {
   async function loadWorkspace() {
     const info = await api<WorkspaceInfo>("/api/workspace")
     setWs(info)
-    setFolderInput(info.root)
+    setFolderInput(workspaceKey(info))
     setReviewed(loadReviewed(info.root))
-    document.title = `Revu · ${splitPath(info.root.replace(/\\/g, "/")).name}`
+    document.title = `kg0 · ${placeName(workspaceKey(info))}`
     closeFile()
     await Promise.all([reloadFiles(), refreshChanges()])
   }
@@ -266,7 +272,7 @@ export function RevuApp() {
       title: isNew ? "Delete this new file?" : "Revert this file?",
       description: isNew
         ? `${cur.path} is new, so reverting deletes it.`
-        : `${cur.path} goes back to ${live.current.ws?.isGit ? "the last commit" : "the baseline snapshot"}. All changes in it are lost.`,
+        : `${cur.path} goes back to ${live.current.ws?.pr ? "the pull request's base" : live.current.ws?.isGit ? "the last commit" : "the baseline snapshot"}. All changes in it are lost.`,
       confirmLabel: isNew ? "Delete file" : "Revert",
       destructive: true,
     })
@@ -310,6 +316,14 @@ export function RevuApp() {
     const cur = live.current.current
     const m = modelsRef.current
     if (!cur || !m || cur.deleted) return
+    const st = live.current.settings
+    if (!st?.[st.provider].key) {
+      toast.info("Add an API key to use kg0 AI", {
+        description: "Add your own key in Settings, then ask again.",
+        action: { label: "Open settings", onAction: () => setSettingsOpen(true) },
+      })
+      return
+    }
     const ed = modifiedEditor()
     const sel = ed.getSelection()
     if (!sel) return
@@ -322,14 +336,17 @@ export function RevuApp() {
     const rect = ed.getDomNode()!.getBoundingClientRect()
     const pos = ed.getScrolledVisiblePosition(whole ? ed.getPosition()! : sel.getEndPosition()) ?? { top: 0, height: 20 }
     const top = Math.max(rect.top + 8, Math.min(window.innerHeight - 190, rect.top + pos.top + pos.height + 8))
-    const left = Math.max(rect.left + 8, Math.min(window.innerWidth - 560, rect.left + 56))
-    setAiBox({
+    // Keep the whole box inside the window, even when the editor sits at the far right.
+    const left = Math.max(8, Math.min(window.innerWidth - Math.min(540, window.innerWidth - 16) - 8, rect.left + 56))
+    setAiBox((b) => ({
       scope: whole ? "Whole file" : `Lines ${sel.startLineNumber}–${sel.endLineNumber}`,
       top,
       left,
       busy: false,
       error: "",
-    })
+      mode: b?.mode ?? "edit",
+      answer: "",
+    }))
   }
 
   async function runAi() {
@@ -346,17 +363,23 @@ export function RevuApp() {
     const start = pending.whole ? 0 : m.modified.getOffsetAt(pending.range.getStartPosition())
     const end = pending.whole ? content.length : m.modified.getOffsetAt(pending.range.getEndPosition())
     pending.abort = new AbortController()
-    setAiBox((b) => b && { ...b, busy: true, error: "" })
+    const mode = aiBox?.mode ?? "edit"
+    setAiBox((b) => b && { ...b, busy: true, error: "", answer: "" })
     try {
-      const r = await api<{ replacement: string; contextFiles: string[] }>("/api/ai/edit", {
+      const r = await api<{ replacement: string; answer: string; contextFiles: string[] }>("/api/ai/edit", {
         method: "POST",
         signal: pending.abort.signal,
         body: {
-          path: cur.path, content, start, end, whole: pending.whole, instruction,
+          path: cur.path, content, start, end, whole: pending.whole, instruction, mode,
           provider: s.provider, apiKey: p.key, model: p.model, baseUrl: p.baseUrl,
         },
       })
       if (aiRef.current !== pending || modelsRef.current !== m) return
+      if (mode === "explain") {
+        // Explain only answers: the file is left as it is and the box stays open for follow-ups.
+        setAiBox((b) => b && { ...b, busy: false, answer: r.answer })
+        return
+      }
       if (m.modified.getAlternativeVersionId() !== pending.version) {
         throw new Error("The file changed while the AI was working. Try again.")
       }
@@ -499,11 +522,15 @@ export function RevuApp() {
       })
       if (!ok) return
     }
+    const isPr = PR_URL.test(path)
+    const loading = isPr ? toast.loading("Fetching pull request…", { description: "The first time, this clones the repository." }) : null
     try {
       await api("/api/open", { method: "POST", body: { path } })
       await loadWorkspace()
     } catch (err) {
-      toast.error("Couldn't open folder", { description: (err as Error).message })
+      toast.error(isPr ? "Couldn't open pull request" : "Couldn't open folder", { description: (err as Error).message })
+    } finally {
+      if (loading) toast.dismiss(loading)
     }
   }
 
@@ -521,13 +548,14 @@ export function RevuApp() {
   // Remember recently opened folders for the folder switcher.
   React.useEffect(() => {
     if (!ws?.root) return
+    const key = workspaceKey(ws)
     let list: string[] = []
     try { list = JSON.parse(localStorage.getItem("revu:recent") || "[]") } catch { /* ignore */ }
-    list = [ws.root, ...list.filter((r) => r !== ws.root)].slice(0, 6)
+    list = [key, ...list.filter((r) => r !== key)].slice(0, 6)
     localStorage.setItem("revu:recent", JSON.stringify(list))
     setRecentFolders(list)
     try { setRecentFiles(JSON.parse(localStorage.getItem(`revu:recentFiles:${ws.root}`) || "[]")) } catch { setRecentFiles([]) }
-  }, [ws?.root])
+  }, [ws?.root, ws?.pr?.url])
 
   // Remember recently opened files per folder, for the History view.
   React.useEffect(() => {
@@ -578,7 +606,6 @@ export function RevuApp() {
         isReviewed={isReviewed}
         recentFolders={recentFolders}
         recentFiles={recentFiles}
-        theme={theme}
         provider={settings?.provider ?? "anthropic"}
         onSelectProvider={(provider) => {
           if (!settings) return
@@ -595,7 +622,6 @@ export function RevuApp() {
         onOpenFolder={(root) => void openFolderAt(root)}
         onBrowseFolder={() => { folderInputRef.current?.focus(); folderInputRef.current?.select() }}
         onResetBaseline={() => void resetBaseline()}
-        onToggleTheme={toggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
         width={sidebarWidth}
         onWidthChange={(w) => { setSidebarWidth(w); localStorage.setItem("revu:sidebarWidth", String(w)) }}
@@ -606,14 +632,13 @@ export function RevuApp() {
           <Hint label="Toggle sidebar" keys={["Ctrl", "B"]}>
             <SidebarTrigger className="text-muted-foreground" />
           </Hint>
-          <Separator orientation="vertical" className="mx-1 h-4! self-center!" />
           <Breadcrumb className="min-w-0">
             <BreadcrumbList className="flex-nowrap text-[13px]">
               <BreadcrumbItem className="shrink-0">
                 {current ? (
-                  <span>{ws ? folderNameOf(ws.root) : "Revu"}</span>
+                  <span>{ws ? placeName(workspaceKey(ws)) : "kg0"}</span>
                 ) : (
-                  <BreadcrumbPage className="font-[510]">{ws ? folderNameOf(ws.root) : "Revu"}</BreadcrumbPage>
+                  <BreadcrumbPage className="font-[510]">{ws ? placeName(workspaceKey(ws)) : "kg0"}</BreadcrumbPage>
                 )}
               </BreadcrumbItem>
               {current && curDir && (
@@ -640,7 +665,7 @@ export function RevuApp() {
 
           <form
             onSubmit={(e) => { e.preventDefault(); void openFolderAt(folderInput.trim()) }}
-            className="flex w-full max-w-sm min-w-0 items-center gap-2"
+            className="flex w-full max-w-72 min-w-0 items-center gap-2"
           >
             <div className="relative min-w-0 flex-1">
               <FolderOpenIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-dim" />
@@ -648,8 +673,8 @@ export function RevuApp() {
                 ref={folderInputRef}
                 value={folderInput}
                 onChange={(e) => setFolderInput(e.target.value)}
-                placeholder="Folder path, e.g. D:\projects\my-app"
-                aria-label="Folder path"
+                placeholder="Folder path or GitHub PR URL"
+                aria-label="Folder path or pull request URL"
                 spellCheck={false}
                 autoComplete="off"
                 className="h-8 rounded-full border-border bg-card pl-8 font-mono text-xs text-mist dark:bg-card"
@@ -668,6 +693,27 @@ export function RevuApp() {
               <RefreshCwIcon className="size-3.5" />
             </KgButton>
           </Hint>
+          <Hint label={theme === "dark" ? "Light theme" : "Dark theme"}>
+            <KgButton variant="outline" size="sm" aria-label="Switch theme" className="size-8 p-0" onClick={toggleTheme}>
+              {theme === "dark" ? <SunIcon className="size-3.5" /> : <MoonIcon className="size-3.5" />}
+            </KgButton>
+          </Hint>
+          <Hint label="Settings">
+            <KgButton variant="outline" size="sm" aria-label="Settings" className="size-8 p-0" onClick={() => setSettingsOpen(true)}>
+              <SettingsIcon className="size-3.5" />
+            </KgButton>
+          </Hint>
+          <Hint label="kg0 website">
+            <KgButton
+              variant="outline"
+              size="sm"
+              aria-label="Open the kg0 website"
+              className="size-8 p-0"
+              onClick={() => window.open("/landing", "_blank", "noopener")}
+            >
+              <GlobeIcon className="size-3.5" />
+            </KgButton>
+          </Hint>
         </header>
 
           {current && (
@@ -679,12 +725,24 @@ export function RevuApp() {
 
               <label className="mr-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none has-disabled:cursor-default has-disabled:opacity-40">
                 <Checkbox
+                  className="size-[18px] rounded-[5px] border-0 bg-kgcraft-background shadow-[0_3px_6px_rgba(0,0,0,0.2)] ring-1 ring-kgcraft-border inset-shadow-[0_0_6px_2px_rgba(255,255,255,0.24)] dark:bg-kgcraft-background data-checked:bg-kgcraft-primary data-checked:text-kgcraft-primary-foreground data-checked:ring-kgcraft-primary dark:data-checked:bg-kgcraft-primary"
                   checked={Boolean(change && isReviewed(change))}
                   disabled={!change}
                   onCheckedChange={(v) => toggleReviewed(v === true)}
                 />
                 Reviewed
               </label>
+              <Hint label="Select code, then ask AI to change it" keys={["Ctrl", "K"]}>
+                <KgButton
+                  variant="outline"
+                  size="sm"
+                  disabled={current.deleted}
+                  onClick={openAiBox}
+                  className="mr-2 h-7 gap-1.5 px-2 text-xs font-[510]"
+                >
+                  <AiIcon className="size-3.5" /> Ask AI
+                </KgButton>
+              </Hint>
 
               <Hint label="Previous changed file" keys={["Alt", "↑"]}>
                 <Button variant="ghost" size="icon-sm" aria-label="Previous changed file" disabled={idx <= 0} onClick={() => step(-1)}>
@@ -733,21 +791,9 @@ export function RevuApp() {
                 </Button>
               </Hint>
 
-              <Separator orientation="vertical" className="mx-1.5 h-4! self-center!" />
 
-              <Hint label="Select code, then ask AI to change it" keys={["Ctrl", "K"]}>
-                <KgButton
-                  variant="outline"
-                  size="sm"
-                  disabled={current.deleted}
-                  onClick={openAiBox}
-                  className="h-7 gap-1.5 px-3 text-xs font-[510]"
-                >
-                  <AiIcon className="size-3.5" /> Ask AI
-                </KgButton>
-              </Hint>
               <Hint label="Save" keys={["Ctrl", "S"]}>
-                <KgButton size="sm" disabled={!dirty} onClick={save} className="h-7 px-3 text-xs font-[510]">
+                <KgButton size="sm" disabled={!dirty} onClick={save} className="h-7 px-2 text-xs font-[510]">
                   Save
                 </KgButton>
               </Hint>
@@ -768,7 +814,7 @@ export function RevuApp() {
               {sideBySide ? (
                 <>
                   <span className="truncate border-r px-3 leading-6" style={{ width: beforeWidth || "50%" }}>
-                    Before · {change?.status === "A" ? "did not exist" : ws?.isGit ? "last commit" : "snapshot"}
+                    Before · {change?.status === "A" ? "did not exist" : ws?.pr ? `base (${ws.pr.baseRef ?? "target branch"})` : ws?.isGit ? "last commit" : "snapshot"}
                   </span>
                   <span className="truncate px-3">After · {change?.status === "D" ? "deleted" : dirty ? "your edits" : "on disk"}</span>
                 </>
@@ -826,14 +872,68 @@ export function RevuApp() {
       {/* ---------- AI prompt ---------- */}
       {aiBox && (
         <div
-          className="fixed z-40 w-[540px] overflow-hidden rounded-xl border bg-card shadow-float"
+          className="fixed z-40 w-[min(540px,calc(100vw-16px))] overflow-hidden rounded-xl border bg-card shadow-float"
           style={{ top: aiBox.top, left: aiBox.left }}
         >
-          <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+          <div
+            title="Drag to move"
+            className="flex cursor-grab touch-none items-center gap-2 border-b px-3 py-2 text-xs select-none active:cursor-grabbing"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              const box = e.currentTarget.parentElement!.getBoundingClientRect()
+              const dx = e.clientX - box.left
+              const dy = e.clientY - box.top
+              const el = e.currentTarget
+              el.setPointerCapture(e.pointerId)
+              const move = (ev: PointerEvent) => {
+                const left = Math.max(0, Math.min(window.innerWidth - box.width, ev.clientX - dx))
+                const top = Math.max(0, Math.min(window.innerHeight - box.height, ev.clientY - dy))
+                setAiBox((b) => (b ? { ...b, left, top } : b))
+              }
+              const up = () => {
+                el.removeEventListener("pointermove", move)
+                el.removeEventListener("pointerup", up)
+                el.removeEventListener("pointercancel", up)
+              }
+              el.addEventListener("pointermove", move)
+              el.addEventListener("pointerup", up)
+              el.addEventListener("pointercancel", up)
+            }}
+          >
             <AiIcon className="size-3.5" />
-            <span className="font-[510]">Ask AI</span>
-            <span className="inline-flex h-5 items-center rounded-full border border-chip px-2 text-[11px] text-mist">{aiBox.scope}</span>
+            <span className="font-[510]">Ask kg0 AI</span>
+            <span className="inline-flex h-5 items-center rounded-md border border-chip px-2 text-[11px] text-mist">{aiBox.scope}</span>
             <span className="truncate font-mono text-[11px] text-dim">{curName}</span>
+            <div
+              role="tablist"
+              className="ml-auto flex shrink-0 items-center gap-1"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              {(["edit", "explain"] as const).map((md) => {
+                const props = {
+                  type: "button" as const,
+                  role: "tab",
+                  "aria-selected": aiBox.mode === md,
+                  disabled: aiBox.busy,
+                  onClick: () => setAiBox((b) => b && { ...b, mode: md, error: "", answer: "" }),
+                  children: md === "edit" ? "Edit" : "Explain",
+                }
+                // The chosen mode is a KGCraft primary button, which uses the opposite theme's colors.
+                return aiBox.mode === md
+                  ? <KgButton key={md} variant="primary" size="sm" className="h-6 px-2 text-[11px] font-[510]" {...props} />
+                  : <button key={md} className="h-6 rounded-md px-2 text-[11px] font-[510] text-mist transition-colors hover:text-foreground" {...props} />
+              })}
+            </div>
+            <button
+              type="button"
+              aria-label="Close"
+              title="Close (Esc)"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => { cancelAi(); modifiedEditor().focus() }}
+              className="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-dim transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <XIcon className="size-3.5" />
+            </button>
           </div>
           <Textarea
             autoFocus
@@ -844,13 +944,20 @@ export function RevuApp() {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void runAi() }
               if (e.key === "Escape") { e.preventDefault(); cancelAi(); modifiedEditor().focus() }
             }}
-            placeholder="Describe the change, e.g. handle the empty list case"
+            placeholder={aiBox.mode === "explain"
+              ? "Ask about this code, e.g. why was this changed?"
+              : "Describe the change, e.g. handle the empty list case"}
             className="min-h-16 resize-none rounded-none border-0 bg-transparent! px-3 py-2.5 text-sm shadow-none focus-visible:ring-0"
           />
+          {aiBox.answer && (
+            <div className="max-h-72 overflow-y-auto border-t px-3 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
+              {aiBox.answer}
+            </div>
+          )}
           <div className="flex items-center gap-3 border-t px-3 py-2 text-[11px] text-dim">
             {aiBox.busy ? (
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <Loader2Icon className="size-3.5 animate-spin" /> Reading related files and writing the change
+              <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground">
+                <Loader2Icon className="size-3.5 animate-spin" /> {aiBox.mode === "explain" ? "Reading files and writing the answer" : "Reading files and writing the change"}
               </span>
             ) : aiBox.error ? (
               <span className="flex min-w-0 items-center gap-1.5 text-destructive">
@@ -858,13 +965,12 @@ export function RevuApp() {
               </span>
             ) : (
               <>
-                <span className="flex items-center gap-1"><Kbd>Enter</Kbd> run</span>
-                <span className="flex items-center gap-1"><Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</span>
-                <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><Kbd>Enter</Kbd> {aiBox.mode === "explain" ? "ask" : "run"}</span>
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</span>
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><Kbd>Esc</Kbd> close</span>
               </>
             )}
-            <div className="flex-1" />
-            <span className="truncate font-mono">{model}</span>
+            <span className="ml-auto max-w-36 min-w-0 truncate pl-2 font-mono" title={model}>{model}</span>
           </div>
         </div>
       )}
@@ -877,10 +983,10 @@ export function RevuApp() {
               Read {aiResult.length} related file{aiResult.length === 1 ? "" : "s"} first. Review the diff, then keep or undo.
             </p>
           </div>
-          <Button variant="ghost" className="h-7 px-3 text-xs" onClick={() => { modifiedEditor().trigger("revu", "undo", null); setAiResult(null) }}>
+          <Button variant="ghost" className="h-7 px-2 text-xs" onClick={() => { modifiedEditor().trigger("revu", "undo", null); setAiResult(null) }}>
             <Undo2Icon /> Undo
           </Button>
-          <KgButton size="sm" className="h-7 px-3 text-xs font-[510]" onClick={async () => { await save(); setAiResult(null) }}>
+          <KgButton size="sm" className="h-7 px-2 text-xs font-[510]" onClick={async () => { await save(); setAiResult(null) }}>
             Keep &amp; save
           </KgButton>
         </div>
