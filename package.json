@@ -1,0 +1,22 @@
+{
+  "name": "revu",
+  "version": "0.1.0",
+  "description": "Local code review IDE: open a folder, review diffs after code changes, and edit selected code with your own AI key.",
+  "type": "module",
+  "bin": {
+    "revu": "server.js"
+  },
+  "scripts": {
+    "setup": "npm install && npm --prefix web install",
+    "build": "npm --prefix web run build",
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "monaco-editor": "^0.58.0"
+  }
+}
