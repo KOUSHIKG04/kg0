@@ -1,6 +1,27 @@
-// Client helpers for the Revu server API, AI settings and review state.
+// Client helpers for the kg0 server API, AI settings and review state.
 
-export type WorkspaceInfo = { root: string; isGit: boolean; hasHead: boolean; snapshotAt: number | null }
+export type PullRequest = {
+  owner: string
+  repo: string
+  number: number
+  title: string
+  url: string
+  author: string | null
+  baseRef: string | null
+  headRef: string | null
+  state: string
+}
+export type WorkspaceInfo = { root: string; isGit: boolean; hasHead: boolean; snapshotAt: number | null; pr: PullRequest | null }
+
+export const PR_URL = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i
+// What to reopen a workspace by: a pull request by its URL, a folder by its path.
+export const workspaceKey = (ws: WorkspaceInfo) => ws.pr?.url ?? ws.root
+// Short name for a folder path or a pull request URL.
+export function placeName(place: string) {
+  const m = /github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/i.exec(place)
+  if (m) return `${m[1]} #${m[2]}`
+  return place.split(/[\\/]/).filter(Boolean).pop() ?? place
+}
 export type ChangeStatus = "A" | "M" | "D" | "R"
 export type Change = { path: string; status: ChangeStatus; v: string }
 export type FileData = {
