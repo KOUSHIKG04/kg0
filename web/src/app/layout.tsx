@@ -14,7 +14,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Revu",
+  title: "kg0",
   description: "Review code changes and edit with your own AI key",
 };
 
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: `try{var t=localStorage.getItem("revu:theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.style.colorScheme=t}catch(e){document.documentElement.classList.add("dark")}`,
           }}
         />
-        {/* Monaco's styles, served by the Revu server from node_modules/monaco-editor */}
+        {/* Monaco's styles, served by the kg0 server from node_modules/monaco-editor */}
         <link rel="stylesheet" href="/vs/editor/editor.main.css" />
       </head>
       <body className="h-full overflow-hidden">{children}</body>

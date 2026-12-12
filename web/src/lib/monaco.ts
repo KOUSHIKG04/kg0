@@ -1,4 +1,4 @@
-// Loads Monaco from /vs (served by the Revu server from node_modules/monaco-editor).
+// Loads Monaco from /vs (served by the kg0 server from node_modules/monaco-editor).
 import type * as Monaco from "monaco-editor"
 
 export type MonacoApi = typeof Monaco

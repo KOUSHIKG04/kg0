@@ -1,0 +1,3 @@
+# npm reads this instead of .gitignore here, so the built UI in out/ is published.
+node_modules/
+.next/
