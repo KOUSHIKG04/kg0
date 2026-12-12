@@ -10,7 +10,7 @@ import { cva } from "class-variance-authority";
 //   2. Inner shadow #FFF 24%, blur 6, spread 2
 //   3. Drop shadow  fill colour 100%, spread 1   (ring-1 in the variant colour)
 const glossy =
-  "relative isolate overflow-hidden rounded-xl text-shadow-none " +
+  "relative isolate overflow-hidden rounded-md text-shadow-none " +
   "shadow-[0_3px_6px_rgba(0,0,0,0.2)] active:shadow-[0_1px_3px_rgba(0,0,0,0.2)] inset-shadow-[0_0_6px_2px_rgba(255,255,255,0.24)] ring-1 " +
   "transition-[background-color,box-shadow,scale] duration-150 " +
   "before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-[inherit] before:p-px before:content-[''] " +
@@ -21,8 +21,8 @@ const glossy =
 // mirror the design in black there (stroke #000 40% → 0, inner shadow #000 24%).
 const primaryBase =
   "bg-kgcraft-primary text-kgcraft-primary-foreground ring-kgcraft-primary " +
-  "in-[.dark]:inset-shadow-[0_0_6px_2px_rgba(0,0,0,0.24)] " +
-  "in-[.dark]:before:bg-[linear-gradient(180deg,rgba(0,0,0,0.4),rgba(0,0,0,0))] " +
+  "in-[.dark]:inset-shadow-[0_0_4px_1px_rgba(0,0,0,0.06)] " +
+  "in-[.dark]:before:bg-[linear-gradient(180deg,rgba(255,255,255,0.5),rgba(255,255,255,0))] " +
   "in-[.dark]:after:bg-black/10";
 const primary = `${primaryBase} hover:bg-kgcraft-primary/90`;
 // Gray: #27272a (zinc-800) with a white label, in light and dark mode.
@@ -49,9 +49,9 @@ export const buttonVariants = cva(
         glossy: primary,
       },
       size: {
-        sm: "h-8 px-3",
-        md: "h-10 px-4 py-2",
-        lg: "h-11 px-8",
+        sm: "h-8 px-2",
+        md: "h-10 px-3 py-2",
+        lg: "h-11 px-5",
       },
     },
     defaultVariants: {

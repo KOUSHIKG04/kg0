@@ -92,7 +92,7 @@
   --destructive: #d93f3f;
   --border: #e8e8ec;
   --input: #dfe0e4;
-  --ring: #5e6ad2;
+  --ring: #1b1c1f;
   --brand: #5e6ad2;
   --dim: #8a8f98;
   --mist: #3c4149;
@@ -133,7 +133,7 @@
 }
 
 .dark {
-  /* Revu: near-black, hairline borders, light-grey action fill, blue-violet accent used sparingly */
+  /* kg0: near-black, hairline borders, light-grey action fill, blue-violet accent used sparingly */
   --background: #08090a;
   --foreground: #f7f8f8;
   --card: #101112;
@@ -151,7 +151,7 @@
   --destructive: #eb5757;
   --border: #1b1c1d;
   --input: #262728;
-  --ring: #7170ff;
+  --ring: #f7f8f8;
   --brand: #7170ff;
   --dim: #62666d;
   --mist: #d0d6e0;
