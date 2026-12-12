@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kg0: review what your AI agent changed</title>
+<meta name="description" content="kg0 is a local code review IDE. Run one command, see every change since your last commit side by side, and fix code with your own AI key.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f7f5;--card:#fff;--soft:#f1f0ec;--ink:#141414;--mute:#8a8a86;--line:#e6e5e0;
+  --blue:#108dfb;--green:#2e9d5b;--red:#d4473f;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.grid-bg{position:absolute;inset:0 0 auto;height:900px;z-index:-1;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:56px 56px;mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 72%)}
+
+/* nav */
+nav{position:sticky;top:12px;z-index:20;margin:12px auto 0;max-width:1120px;padding:0 24px}
+.nav-in{display:flex;align-items:center;gap:28px;background:rgba(255,255,255,.85);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:18px;letter-spacing:-.02em}
+.logo svg{width:26px;height:26px}
+.links{display:flex;gap:22px;font-size:14px;color:#3a3a38}
+.links a:hover{color:var(--ink)}
+.nav-cta{margin-left:auto;display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:500;border:1px solid var(--line);background:#fff;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,0,0,.06)}
+.btn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn svg{width:16px;height:16px}
+
+/* hero */
+header{position:relative;text-align:center;padding:72px 0 40px}
+.mascot{position:relative;display:inline-block;margin-bottom:28px}
+.mascot svg{width:112px;height:112px;filter:drop-shadow(0 10px 18px rgba(16,141,251,.25))}
+.bubble{position:absolute;left:calc(100% + 10px);top:8px;white-space:nowrap;background:var(--ink);color:#fff;font-size:13px;font-weight:500;padding:8px 12px;border-radius:12px 12px 12px 3px;animation:pop 6s ease-in-out infinite}
+@keyframes pop{0%,8%{opacity:0;transform:translateY(4px)}14%,80%{opacity:1;transform:none}88%,100%{opacity:0}}
+.eyebrow{font-family:var(--mono);font-size:12px;color:var(--mute);margin-bottom:14px}
+h1{font-size:clamp(40px,6.4vw,72px);font-weight:500;letter-spacing:-.045em;line-height:1.02}
+h1 span,h2 span{color:#a3a39e}
+.lead{max-width:560px;margin:22px auto 0;font-size:17px;color:#55554f}
+.cmd{display:inline-flex;align-items:center;gap:14px;margin-top:32px;background:var(--ink);color:#eee;font-family:var(--mono);font-size:15px;padding:10px 10px 10px 18px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.cmd b{color:#7fc4ff;font-weight:400}
+.copy{height:30px;padding:0 10px;border-radius:7px;border:1px solid #333;background:#222;color:#ddd;font:500 12px Inter,sans-serif;cursor:pointer}
+.copy:hover{background:#2c2c2c}
+.sub-cta{margin-top:14px;font-size:13px;color:var(--mute)}
+.sub-cta a{text-decoration:underline;text-underline-offset:3px}
+
+/* product mock */
+.shot{margin:56px auto 0;max-width:1040px;padding:14px;border-radius:22px;background:linear-gradient(180deg,#e4f1ff,#f1f0ec);border:1px solid var(--line)}
+.win{border-radius:12px;overflow:hidden;background:#0c0d0e;color:#d6d6d6;border:1px solid #1d1e20;box-shadow:0 30px 60px -20px rgba(0,0,0,.35);font-size:12px;text-align:left}
+.bar{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-bottom:1px solid #1d1e20}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#2a2b2e}
+.crumb{color:#8a8b8e}.crumb b{color:#eee;font-weight:500}
+.path{margin-left:auto;font-family:var(--mono);font-size:11px;color:#9a9b9e;border:1px solid #232427;border-radius:999px;padding:4px 12px}
+.pill{height:24px;display:inline-flex;align-items:center;padding:0 10px;border-radius:6px;background:#eee;color:#111;font-weight:500}
+.body{display:grid;grid-template-columns:210px 1fr;min-height:380px}
+.side{border-right:1px solid #1d1e20;padding:10px 8px}
+.tabs{display:flex;gap:10px;padding:2px 6px 12px;color:#6b6c70}
+.tabs i{width:14px;height:14px;border-radius:3px;border:1.5px solid currentColor;display:block}
+.tabs .ai{margin-left:auto;border:0;background:var(--blue)}
+.sec{font-size:10px;font-weight:600;color:#8a8b8e;padding:0 6px 6px;letter-spacing:.04em}
+.f{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px;color:#c9c9c9}
+.f.on{background:#1b1c1f;color:#fff}
+.f em{font-style:normal;margin-left:auto;font-family:var(--mono);font-size:10px}
+.A{color:#58c27d}.M{color:#e0b44e}.D{color:#e5655d}
+.ext{font-family:var(--mono);font-size:9px;color:#d4b64a}
+.main{display:flex;flex-direction:column;position:relative}
+.fbar{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-bottom:1px solid #1d1e20;color:#8a8b8e}
+.fbar .r{margin-left:auto;display:flex;align-items:center;gap:10px}
+.chk{width:13px;height:13px;border-radius:3px;background:#eee;display:inline-grid;place-items:center;color:#111;font-size:9px;font-weight:700}
+.aib{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;border:1px solid #2a2b2e;color:#eee}
+.aib svg,.boxh svg{width:13px;height:13px}
+.panes{display:grid;grid-template-columns:1fr 1fr;flex:1;font-family:var(--mono);font-size:11.5px}
+.pane{padding:8px 0;border-right:1px solid #1d1e20}
+.ph{font:600 9.5px Inter,sans-serif;letter-spacing:.06em;color:#6b6c70;padding:0 12px 8px;text-transform:uppercase}
+.ln{padding:1px 12px;white-space:pre}
+.ln s{display:inline-block;text-decoration:none;color:#4b4c50;width:16px;margin-right:12px;text-align:right}
+.del{background:rgba(229,101,93,.13)}.add{background:rgba(88,194,125,.13)}
+.k{color:#c792ea}.s{color:#9ccc65}.n{color:#f7a86b}.c{color:#5c6370}
+.box{position:absolute;right:22px;bottom:22px;width:330px;background:#151619;border:1px solid #2a2b2e;border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.5);font-family:Inter,sans-serif}
+.boxh{display:flex;align-items:center;gap:7px;padding:8px 11px;border-bottom:1px solid #2a2b2e;font-weight:500;cursor:grab}
+.boxh small{font-size:10px;color:#9a9b9e;border:1px solid #2f3034;border-radius:999px;padding:1px 7px}
+.boxt{padding:11px;color:#eee;min-height:44px}
+.boxt::after{content:"";display:inline-block;width:1px;height:13px;background:#eee;margin-left:2px;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.boxf{display:flex;gap:10px;padding:7px 11px;border-top:1px solid #2a2b2e;color:#6b6c70;font-size:10.5px}
+.boxf kbd{font-family:inherit;color:#bbb;background:#222327;border-radius:4px;padding:0 5px}
+
+/* sections */
+section{padding:110px 0 0}
+.num{font-family:var(--mono);font-size:14px;font-weight:500;margin-bottom:16px}
+.head{display:grid;grid-template-columns:1.2fr 1fr;gap:48px;align-items:end;margin-bottom:44px}
+h2{font-size:clamp(30px,4vw,44px);font-weight:500;letter-spacing:-.035em;line-height:1.08}
+.head p{color:#55554f;font-size:16px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.ico{width:34px;height:34px;border-radius:9px;background:var(--soft);display:grid;place-items:center;margin-bottom:18px}
+.ico svg{width:17px;height:17px}
+.card h3{font-size:15.5px;font-weight:600;margin-bottom:6px;letter-spacing:-.01em}
+.card p{font-size:14px;color:#66665f}
+.card code,.lead code,td code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 5px;border-radius:4px}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:s}
+.step{background:var(--soft);border-radius:16px;padding:24px;min-height:200px;display:flex;flex-direction:column}
+.step::before{counter-increment:s;content:"0" counter(s);font-family:var(--mono);font-size:12px;color:var(--mute)}
+.step h3{margin-top:auto;font-size:18px;font-weight:600;letter-spacing:-.02em;margin-bottom:6px}
+.step p{font-size:14px;color:#66665f}
+
+/* cli */
+.cli{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.term{background:#0f1011;border-radius:16px;color:#d6d6d6;font-family:var(--mono);font-size:13.5px;overflow:hidden;border:1px solid #1d1e20}
+.term .bar{border-color:#1d1e20}
+.term .bar span{margin-left:8px;font-family:Inter,sans-serif;font-size:12px;color:#77787c}
+.tsw{margin-left:auto;display:flex;gap:2px;background:#1a1b1d;border-radius:7px;padding:2px}
+.tsw button{border:0;background:none;color:#8a8b8e;font:500 11.5px Inter,sans-serif;padding:4px 9px;border-radius:5px;cursor:pointer}
+.tsw button.on{background:#2a2b2e;color:#fff}
+.tb{padding:18px 20px;line-height:1.9}
+.tb .p{color:#6b6c70;user-select:none}
+.tb .o{color:#7d7e82}
+.tb .g{color:#58c27d}
+.tb[hidden]{display:none}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:14px}
+th,td{text-align:left;padding:14px 18px;border-bottom:1px solid var(--line)}
+th{font-size:12px;font-weight:500;color:var(--mute);background:#fbfbfa}
+tr:last-child td{border-bottom:0}
+.note{margin-top:14px;font-size:13px;color:var(--mute)}
+
+.prov{display:flex;flex-wrap:wrap;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;background:#fff;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:500}
+.chip i{width:10px;height:10px;border-radius:3px}
+
+.end{margin:120px 0 0;background:var(--ink);color:#fff;border-radius:24px;padding:64px 32px;text-align:center;position:relative;overflow:hidden}
+.end h2 span{color:#77787c}
+.end .cmd{background:#fff;color:#111;box-shadow:none}
+.end .cmd b{color:var(--blue)}
+.end .copy{background:#f1f0ec;border-color:#e0dfda;color:#111}
+.end .mascot svg{width:72px;height:72px}
+footer{display:flex;justify-content:space-between;padding:32px 0 40px;font-size:13px;color:var(--mute)}
+
+@media (max-width:880px){
+  .links{display:none}.head,.cli{grid-template-columns:1fr}
+  .cards,.steps{grid-template-columns:1fr}
+  .body{grid-template-columns:1fr}.side{display:none}.box{display:none}
+  .bubble{left:50%;top:auto;bottom:calc(100% + 6px);transform:translateX(-50%)}
+}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="doodle" viewBox="0 0 200 200">
+      <rect width="200" height="200" rx="26" fill="#108DFB"/>
+      <g class="m-el face">
+        <path d="M 22 56 H 92 V 100 A 14 14 0 0 1 78 114 H 36 A 14 14 0 0 1 22 100 Z" fill="#FAFAFA"/>
+        <path class="m-el pl" d="M 38 56 H 74 V 88 A 7 7 0 0 1 67 95 H 45 A 7 7 0 0 1 38 88 Z" fill="#1F1F1F"/>
+        <g class="m-el ll"><rect x="18" y="16" width="78" height="34" fill="#108DFB"/><rect x="18" y="48" width="78" height="14" fill="#1F1F1F"/></g>
+        <path d="M 108 74 H 178 V 118 A 14 14 0 0 1 164 132 H 122 A 14 14 0 0 1 108 118 Z" fill="#FAFAFA"/>
+        <path class="m-el pr" d="M 129 74 H 157 V 102 A 6 6 0 0 1 151 108 H 135 A 6 6 0 0 1 129 102 Z" fill="#1F1F1F"/>
+        <g class="m-el lr"><rect x="104" y="34" width="78" height="34" fill="#108DFB"/><rect x="104" y="66" width="78" height="14" fill="#1F1F1F"/></g>
+        <rect x="52" y="156" width="52" height="12" fill="#1F1F1F"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<style>
+/* the doodle blinks and looks around, unless reduced motion is on */
+.m-el{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+  .face{animation:chill 4.3s ease-in-out infinite}
+  .ll{animation:lidl 4.3s cubic-bezier(.77,0,.175,1) infinite}
+  .lr{animation:lidr 4.3s cubic-bezier(.77,0,.175,1) infinite}
+  .pl,.pr{animation:drift 4.3s ease-in-out infinite}
+}
+@media (prefers-reduced-motion:reduce){.bubble{animation:none}}
+@keyframes chill{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+@keyframes lidl{0%,34%,64%,100%{transform:translateY(0)}46%,52%{transform:translateY(36px)}}
+@keyframes lidr{0%,38%,68%,100%{transform:translateY(0)}50%,56%{transform:translateY(36px)}}
+@keyframes drift{0%,100%{transform:translateX(0)}25%{transform:translateX(8px)}78%{transform:translateX(-8px)}}
+</style>
+
+<nav>
+  <div class="nav-in">
+    <a class="logo" href="#"><svg><use href="#doodle"/></svg>kg0</a>
+    <div class="links">
+      <a href="#why">Why kg0</a>
+      <a href="#how">How it works</a>
+      <a href="#cli">Command line</a>
+      <a href="#ai">AI</a>
+    </div>
+    <div class="nav-cta">
+      <a class="btn" href="https://github.com/KOUSHIKG04/kg0">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a class="btn dark" href="#cli">Get started</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header>
+    <div class="mascot"><svg><use href="#doodle"/></svg><div class="bubble">You can use me for review!!</div></div>
+    <p class="eyebrow">Local code review for the AI era</p>
+    <h1>Review every change<br><span>your AI agent made</span></h1>
+    <p class="lead">Run one command in your project. kg0 shows every file that changed since your last commit, before and after, side by side. Fix anything with your own AI key. Nothing leaves your machine.</p>
+    <div class="cmd"><span><span style="color:#6b6c70">$</span> <b>npx</b> kg0</span><button class="copy" data-copy="npx kg0">Copy</button></div>
+    <p class="sub-cta">Needs Node.js 20 or newer. Works on Windows, macOS and Linux. <a href="#cli">All commands</a></p>
+
+    <div class="shot">
+      <div class="win" aria-hidden="true">
+        <div class="bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <span class="crumb">shop-api &nbsp;›&nbsp; <b>cart.ts</b></span>
+          <span class="path">~/code/shop-api</span>
+          <span class="pill">Open</span>
+        </div>
+        <div class="body">
+          <div class="side">
+            <div class="tabs"><i></i><i style="border-radius:50%"></i><i></i><i style="border-radius:50%"></i><i class="ai"></i></div>
+            <div class="sec">CHANGES · 4</div>
+            <div class="f on"><span class="ext">TS</span>cart.ts<em class="M">M</em></div>
+            <div class="f"><span class="ext">TS</span>tax.ts<em class="A">A</em></div>
+            <div class="f"><span class="ext">TS</span>cart.test.ts<em class="M">M</em></div>
+            <div class="f"><span class="ext">JS</span>legacy-price.js<em class="D">D</em></div>
+          </div>
+          <div class="main">
+            <div class="fbar">Modified
+              <div class="r"><span><span class="chk">✓</span> Reviewed</span><span class="aib"><svg><use href="#doodle"/></svg>Ask AI</span><span class="pill">Save</span></div>
+            </div>
+            <div class="panes">
+              <div class="pane">
+                <div class="ph">Before · last commit</div>
+                <div class="ln"><s>1</s><span class="k">import</span> { price } <span class="k">from</span> <span class="s">"./legacy-price"</span></div>
+                <div class="ln"><s>2</s></div>
+                <div class="ln"><s>3</s><span class="k">export function</span> total(items) {</div>
+                <div class="ln del"><s>4</s>  <span class="k">let</span> sum = <span class="n">0</span></div>
+                <div class="ln del"><s>5</s>  <span class="k">for</span> (<span class="k">const</span> i <span class="k">of</span> items) sum += price(i)</div>
+                <div class="ln del"><s>6</s>  <span class="k">return</span> sum</div>
+                <div class="ln"><s>7</s>}</div>
+              </div>
+              <div class="pane">
+                <div class="ph">After · on disk</div>
+                <div class="ln add"><s>1</s><span class="k">import</span> { TAX } <span class="k">from</span> <span class="s">"./tax"</span></div>
+                <div class="ln"><s>2</s></div>
+                <div class="ln"><s>3</s><span class="k">export function</span> total(items) {</div>
+                <div class="ln add"><s>4</s>  <span class="k">if</span> (!items.length) <span class="k">return</span> <span class="n">0</span></div>
+                <div class="ln add"><s>5</s>  <span class="k">const</span> net = items.reduce((s, i) =&gt; s + i.price, <span class="n">0</span>)</div>
+                <div class="ln add"><s>6</s>  <span class="k">return</span> net * (<span class="n">1</span> + TAX)</div>
+                <div class="ln"><s>7</s>}</div>
+                <div class="ln"><s>8</s><span class="c">// rounding handled in checkout.ts</span></div>
+              </div>
+            </div>
+            <div class="box">
+              <div class="boxh"><svg><use href="#doodle"/></svg>Ask kg0 AI <small>Selection</small></div>
+              <div class="boxt">round the total to 2 decimals</div>
+              <div class="boxf"><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section id="why">
+    <p class="num">01</p>
+    <div class="head">
+      <h2>Agents write fast. <span>You still have to read it.</span></h2>
+      <p>kg0 is a small IDE built only for the part after the code changes: seeing what changed, checking it file by file, and fixing what's wrong.</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/></svg></div>
+        <h3>Before and after, side by side</h3>
+        <p>Every added, modified, renamed or deleted file opens in a VS Code-style diff. In a git repo it compares to the last commit; any other folder, to a snapshot taken when you opened it.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
+        <h3>Updates live</h3>
+        <p>When your agent, git or another editor touches a file, the list and the open diff refresh by themselves. Keep kg0 open while the agent works.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <h3>A real review flow</h3>
+        <p>Tick <b>Reviewed</b> and kg0 jumps to the next file. If the file changes again, the tick clears. Revert single blocks or whole files from the diff.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5V15a3 3 0 0 0 3 3h6.5"/><path d="M18 15.5V9a3 3 0 0 0-3-3h-2"/></svg></div>
+        <h3>Pull requests from a URL</h3>
+        <p>Paste a GitHub PR link and kg0 fetches it into its own worktree and shows exactly the PR's changes, compared with where it branched off.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/></svg></div>
+        <h3>Stays on your machine</h3>
+        <p>kg0 listens on 127.0.0.1 only. Your API key lives in your browser and goes straight to your provider. It's never written to disk.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h10M4 17h7"/></svg></div>
+        <h3>The editor you know</h3>
+        <p>Monaco, the editor from VS Code, with Explorer, Search, Source Control and History views, Ctrl+S to save, and light and dark themes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <p class="num">02</p>
+    <div class="head">
+      <h2>Three steps. <span>No account, no setup.</span></h2>
+      <p>kg0 doesn't replace your agent or your editor. It sits next to them and shows you what they did.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Run kg0 in your project</h3><p>Open a terminal in your repo and run <code>npx kg0</code>. Your browser opens on the review screen.</p></div>
+      <div class="step"><h3>Let your agent work</h3><p>Claude Code, Cursor, Codex, anything. Changed files show up in kg0 as they're written.</p></div>
+      <div class="step"><h3>Review, fix, commit</h3><p>Go file by file. Keep what's right, revert what's not, or select code and press Ctrl+K to ask kg0 AI to change it.</p></div>
+    </div>
+  </section>
+
+  <section id="cli">
+    <p class="num">03</p>
+    <div class="head">
+      <h2>One command. <span>Point it at anything.</span></h2>
+      <p>Run it with npx, no install. Or install it once and use <code>kg0</code> from anywhere.</p>
+    </div>
+    <div class="cli">
+      <div class="term">
+        <div class="bar"><div class="dots"><i></i><i></i><i></i></div><span>Terminal</span>
+          <div class="tsw" role="tablist">
+            <button class="on" data-tab="npx">npx</button>
+            <button data-tab="global">Install</button>
+            <button data-tab="source">From source</button>
+          </div>
+        </div>
+        <div class="tb" data-pane="npx">
+          <div><span class="p">$ </span>cd my-project</div>
+          <div><span class="p">$ </span>npx kg0</div>
+          <div class="o">  kg0 is reviewing ~/my-project</div>
+          <div class="g">  Open http://127.0.0.1:4777</div>
+        </div>
+        <div class="tb" data-pane="global" hidden>
+          <div><span class="p">$ </span>npm install -g kg0</div>
+          <div><span class="p">$ </span>kg0</div>
+          <div class="o">  kg0 is reviewing ~/my-project</div>
+          <div class="g">  Open http://127.0.0.1:4777</div>
+        </div>
+        <div class="tb" data-pane="source" hidden>
+          <div><span class="p">$ </span>git clone https://github.com/KOUSHIKG04/kg0</div>
+          <div><span class="p">$ </span>cd kg0 &amp;&amp; npm run setup &amp;&amp; npm run build</div>
+          <div><span class="p">$ </span>npm link</div>
+          <div><span class="p">$ </span>kg0 ~/my-project</div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Command</th><th>What it opens</th></tr></thead>
+        <tbody>
+          <tr><td><code>kg0</code></td><td>The folder you're in</td></tr>
+          <tr><td><code>kg0 ./api</code></td><td>Another local folder or repo</td></tr>
+          <tr><td><code>kg0 github.com/o/r/pull/12</code></td><td>A GitHub pull request, in its own worktree</td></tr>
+          <tr><td><code>kg0 --port 5000</code></td><td>Same, on another port (default 4777)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Git is optional. Private PRs use the <code>gh</code> CLI if it's signed in, or <code>GITHUB_TOKEN</code>.</p>
+  </section>
+
+  <section id="ai">
+    <p class="num">04</p>
+    <div class="head">
+      <h2>Bring your own key. <span>Use any model.</span></h2>
+      <p>The review never uses AI. kg0 AI runs only when you select code, press Ctrl+K and say what to change. It reads the related files first, then hands you a diff to keep or undo.</p>
+    </div>
+    <div class="prov">
+      <span class="chip"><i style="background:#d97757"></i>Anthropic</span>
+      <span class="chip"><i style="background:#111"></i>OpenAI</span>
+      <span class="chip"><i style="background:#4285f4"></i>Google Gemini</span>
+      <span class="chip"><i style="background:#6467f2"></i>OpenRouter</span>
+      <span class="chip"><i style="background:#f55036"></i>Groq</span>
+      <span class="chip"><i style="background:#999"></i>Ollama, LM Studio and any OpenAI-compatible API</span>
+    </div>
+  </section>
+
+  <div class="end">
+    <div class="mascot"><svg><use href="#doodle"/></svg></div>
+    <h2>Stop merging code <span>you haven't read.</span></h2>
+    <div class="cmd"><span><span style="color:#999">$</span> <b>npx</b> kg0</span><button class="copy" data-copy="npx kg0">Copy</button></div>
+  </div>
+
+  <footer>
+    <span>kg0 · MIT license</span>
+    <a href="https://github.com/KOUSHIKG04/kg0">github.com/KOUSHIKG04/kg0</a>
+  </footer>
+</main>
+
+<script>
+document.querySelectorAll(".copy").forEach(b => b.addEventListener("click", () => {
+  navigator.clipboard.writeText(b.dataset.copy).then(() => {
+    b.textContent = "Copied"
+    setTimeout(() => (b.textContent = "Copy"), 1400)
+  })
+}))
+document.querySelectorAll(".tsw button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tsw button").forEach(x => x.classList.toggle("on", x === b))
+  document.querySelectorAll(".tb").forEach(p => (p.hidden = p.dataset.pane !== b.dataset.tab))
+}))
+</script>
+</body>
+</html>
