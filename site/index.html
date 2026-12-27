@@ -214,7 +214,7 @@ footer{display:flex;justify-content:space-between;padding:32px 0 40px;font-size:
     <p class="eyebrow">Local code review for the AI era</p>
     <h1>Review every change<br><span>your AI agent made</span></h1>
     <p class="lead">Run one command in your project. kg0 shows every file that changed since your last commit, before and after, side by side. Fix anything with your own AI key. Nothing leaves your machine.</p>
-    <div class="cmd"><span><span style="color:#6b6c70">$</span> <b>npx</b> kg0</span><button class="copy" data-copy="npx kg0">Copy</button></div>
+    <div class="cmd"><span><span style="color:#6b6c70">$</span> <b>npx</b> @koushikg04/kg0</span><button class="copy" data-copy="npx @koushikg04/kg0">Copy</button></div>
     <p class="sub-cta">Needs Node.js 20 or newer. Works on Windows, macOS and Linux. <a href="#cli">All commands</a></p>
 
     <div class="shot">
@@ -319,7 +319,7 @@ footer{display:flex;justify-content:space-between;padding:32px 0 40px;font-size:
       <p>kg0 doesn't replace your agent or your editor. It sits next to them and shows you what they did.</p>
     </div>
     <div class="steps">
-      <div class="step"><h3>Run kg0 in your project</h3><p>Open a terminal in your repo and run <code>npx kg0</code>. Your browser opens on the review screen.</p></div>
+      <div class="step"><h3>Run kg0 in your project</h3><p>Open a terminal in your repo and run <code>npx @koushikg04/kg0</code>. Your browser opens on the review screen.</p></div>
       <div class="step"><h3>Let your agent work</h3><p>Claude Code, Cursor, Codex, anything. Changed files show up in kg0 as they're written.</p></div>
       <div class="step"><h3>Review, fix, commit</h3><p>Go file by file. Keep what's right, revert what's not, or select code and press Ctrl+K to ask kg0 AI to change it.</p></div>
     </div>
@@ -337,20 +337,27 @@ footer{display:flex;justify-content:space-between;padding:32px 0 40px;font-size:
           <div class="tsw" role="tablist">
             <button class="on" data-tab="npx">npx</button>
             <button data-tab="global">Install</button>
+            <button data-tab="script">Script</button>
             <button data-tab="source">From source</button>
           </div>
         </div>
         <div class="tb" data-pane="npx">
           <div><span class="p">$ </span>cd my-project</div>
-          <div><span class="p">$ </span>npx kg0</div>
+          <div><span class="p">$ </span>npx @koushikg04/kg0</div>
           <div class="o">  kg0 is reviewing ~/my-project</div>
           <div class="g">  Open http://127.0.0.1:4777</div>
         </div>
         <div class="tb" data-pane="global" hidden>
-          <div><span class="p">$ </span>npm install -g kg0</div>
+          <div><span class="p">$ </span>npm install -g @koushikg04/kg0</div>
           <div><span class="p">$ </span>kg0</div>
           <div class="o">  kg0 is reviewing ~/my-project</div>
           <div class="g">  Open http://127.0.0.1:4777</div>
+        </div>
+        <div class="tb" data-pane="script" style="overflow-wrap:anywhere" hidden>
+          <div class="o"># macOS and Linux</div>
+          <div><span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/KOUSHIKG04/kg0/main/install.sh | sh</div>
+          <div class="o"># Windows PowerShell</div>
+          <div><span class="p">&gt; </span>irm https://raw.githubusercontent.com/KOUSHIKG04/kg0/main/install.ps1 | iex</div>
         </div>
         <div class="tb" data-pane="source" hidden>
           <div><span class="p">$ </span>git clone https://github.com/KOUSHIKG04/kg0</div>
@@ -391,7 +398,7 @@ footer{display:flex;justify-content:space-between;padding:32px 0 40px;font-size:
   <div class="end">
     <div class="mascot"><svg><use href="#doodle"/></svg></div>
     <h2>Stop merging code <span>you haven't read.</span></h2>
-    <div class="cmd"><span><span style="color:#999">$</span> <b>npx</b> kg0</span><button class="copy" data-copy="npx kg0">Copy</button></div>
+    <div class="cmd"><span><span style="color:#999">$</span> <b>npx</b> @koushikg04/kg0</span><button class="copy" data-copy="npx @koushikg04/kg0">Copy</button></div>
   </div>
 
   <footer>

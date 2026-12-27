@@ -25,9 +25,37 @@ A small local IDE for **reviewing code after it changes**, inspired by px0 (MIT)
 
 The review itself never uses AI. AI runs only when you ask it to change code.
 
-## Run
+## Install
 
 Requires Node.js 20 or newer, and git if you want the git mode.
+
+Run it without installing:
+
+```
+npx @koushikg04/kg0
+```
+
+Or install the `kg0` command with npm:
+
+```
+npm install -g @koushikg04/kg0
+```
+
+Or with the install script, which checks your Node.js version and then runs the same npm command.
+
+macOS and Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/KOUSHIKG04/kg0/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```
+irm https://raw.githubusercontent.com/KOUSHIKG04/kg0/main/install.ps1 | iex
+```
+
+## Run from source
 
 ```
 npm run setup      # installs the server and UI dependencies

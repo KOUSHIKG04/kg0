@@ -1,5 +1,5 @@
 {
-  "name": "kg0",
+  "name": "@koushikg04/kg0",
   "version": "0.1.0",
   "description": "Local code review IDE: open a folder, review diffs after code changes, and edit selected code with your own AI key.",
   "type": "module",
@@ -20,6 +20,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "license": "MIT",
   "dependencies": {
