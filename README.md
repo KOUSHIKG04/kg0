@@ -2,6 +2,8 @@
 
 A small local IDE for **reviewing code after it changes**, inspired by px0 (MIT) but limited to review plus AI edits.
 
+**Website:** https://kg0.kousshiikg.workers.dev
+
 - **VS Code-style layout.** A row of small icons at the top of the sidebar switches between views. Ctrl+B hides the sidebar; drag its edge to resize it.
   - **Explorer** (Ctrl+Shift+E): the folder as a tree with Seti file icons and indent guides. New File, New Folder, Refresh and Collapse All work like in VS Code.
   - **Search** (Ctrl+Shift+F): search every file's text, with match case, whole word and regex. Click a result to jump to it.
